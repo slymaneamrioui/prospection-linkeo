@@ -374,7 +374,7 @@ function callHTML(){
     <div class="card lead-card">
       <div class="meta"><span>${esc([l.secteur,l.ville].filter(Boolean).join(" · ")||"Secteur à préciser")}</span><span>${esc(l.source||"")}</span></div>
       <div class="lead-name">${esc(l.entreprise||"Sans nom")}</div>
-      <p class="ask">${l.contact?`Demander <b>${esc(l.contact)}</b>`:`Demander <b>le propriétaire</b> (nom à trouver)`}${l.adresse?` · <span class="muted">${esc(l.adresse)}</span>`:""}</p>
+      <p class="ask">${l.contact?`Demander <b>${esc(l.contact)}</b>${l.fonction?` <span class="muted">(${esc(l.fonction.toLowerCase())})</span>`:""}`:`Demander <b>le propriétaire</b> (nom à trouver)`}${l.adresse?` · <span class="muted">${esc(l.adresse)}</span>`:""}</p>
       <div class="facts">${facts}</div>
       <div class="phone"><span class="num">${esc(phoneFmt(l.tel)||"Pas de numéro")}</span>${l.tel?`<a class="btn primary" href="${esc(telHref(l.tel))}">Appeler</a><button class="btn" data-copy="${esc(phoneFmt(l.tel))}">Copier</button>`:""}<button class="btn ghost" data-open="${esc(l.id)}">Ouvrir la fiche</button></div>
       <div class="box"><span class="lbl">Accroche</span>${esc(accroche(l))}</div>
@@ -405,7 +405,7 @@ function leadsHTML(){
   if(!leads.size)return`<div class="page-h"><h1>Mes leads</h1></div>`+emptyLeads();
   const L=filtered(),shown=L.slice(0,state.shown),sel=state.sel;
   const cnt=k=>list().filter(l=>k==="tous"||(l.statut||"nouveau")===k).length;
-  return`<div class="page-h"><h1>Mes leads</h1><span class="sub">${L.length} sur ${leads.size}</span>${(()=>{const n=list().filter(l=>badSect(l)&&secteurAuto(l.entreprise,l.siteUrl)).length;return n&&canWrite?`<button class="btn ml-auto" id="bSect">Trouver le secteur de ${n} lead${n>1?"s":""}</button>`:""})()}<button class="btn ${list().some(l=>badSect(l)&&secteurAuto(l.entreprise,l.siteUrl))&&canWrite?"":"ml-auto"}" id="bNew">+ Ajouter un lead</button><button class="btn primary" data-go="import">Importer</button></div>
+  return`<div class="page-h"><h1>Mes leads</h1><span class="sub">${L.length} sur ${leads.size}</span><span class="ml-auto"></span>${(()=>{const n=list().filter(l=>badSect(l)&&secteurAuto(l.entreprise,l.siteUrl)).length;return n&&canWrite?`<button class="btn" id="bSect">Trouver le secteur de ${n} lead${n>1?"s":""}</button>`:""})()}${(()=>{const n=sansGerant().length;return n&&canWrite?`<button class="btn" id="bGer">Trouver les gérants (${n})</button>`:""})()}<button class="btn" id="bNew">+ Ajouter un lead</button><button class="btn primary" data-go="import">Importer</button></div>
   <div class="toolbar">${[{k:"tous",l:"Tous"},...STATUTS].map(s=>`<button class="chip ${state.filter===s.k?"on":""}" data-filter="${s.k}">${esc(s.l)} · ${cnt(s.k)}</button>`).join("")}</div>
   <div class="filters" data-keep><input class="sel" id="fQ" placeholder="Filtrer…" value="${esc(state.q)}" style="max-width:220px">
     <select class="sel" id="fSecteur" aria-label="Secteur">${options(uniq("secteur"),state.fSecteur,"Tous les secteurs")}</select>
@@ -452,7 +452,7 @@ function rappelsHTML(){
 
 /* fiche */
 const FORM=[
- {t:"Entreprise"},{k:"entreprise",l:"Entreprise"},{k:"secteur",l:"Secteur d'activité",dl:"secteur"},{k:"contact",l:"Contact (propriétaire)"},{k:"tel",l:"Téléphone",type:"tel"},
+ {t:"Entreprise"},{k:"entreprise",l:"Entreprise"},{k:"secteur",l:"Secteur d'activité",dl:"secteur"},{k:"contact",l:"Contact (propriétaire)"},{k:"fonction",l:"Fonction du contact"},{k:"tel",l:"Téléphone",type:"tel"},
  {k:"email",l:"Courriel",type:"email"},{k:"annee",l:"En affaires depuis"},{k:"neq",l:"NEQ"},{k:"forme",l:"Forme juridique"},{k:"adresse",l:"Adresse",full:true},{k:"ville",l:"Ville",dl:"ville"},{k:"region",l:"Région",dl:"region"},
  {t:"Présence web"},{k:"site",l:"Site web",type:"select",o:[["?","Je ne sais pas"],["oui","Oui"],["non","Non"]]},{k:"siteUrl",l:"Adresse du site"},{k:"fournisseur",l:"Fournisseur web actuel",dl:"fournisseur"},{k:"domaine",l:"Création du domaine",type:"date"},
  {k:"ads",l:"Google Ads",type:"select",o:[["?","Je ne sais pas"],["oui","Oui"],["non","Non"]]},{k:"google",l:"Fiche Google (note, avis, concurrents)"},
@@ -623,6 +623,51 @@ function importHTML(){
   <div class="steps">${st(1,"Coller ta liste","Excel, Sheets ou CSV")}${st(2,"Vérifier les colonnes","Doublons enlevés")}${st(3,"Ajouter à la file","Prêts à appeler")}</div>${body}${backupHTML()}`;
 }
 
+/* recherche des gérants (via Claude dans Chrome) */
+const GER_LOT=25;
+function neqOf(l){if(l.neq)return l.neq;const m=/\((\d{10})\)/.exec((l.commentaire||"")+" "+(l.google||""));return m?m[1]:""}
+function sansGerant(){return list().filter(l=>!l.contact&&!l.gerantCherche&&!["refus","hors_cible","mauvais_num"].includes(l.statut))}
+function gerantPrompt(batch){
+  const rows=batch.map(l=>[l.id,l.entreprise,neqOf(l)||"—",l.ville||regionOf(l)||"—",l.siteUrl||"—"].join(" | ")).join("\n");
+  return `Trouve le nom du dirigeant (propriétaire, président ou premier administrateur) de chacune des ${batch.length} entreprises du Québec ci-dessous.
+
+Méthode, dans cet ordre :
+1. Registraire des entreprises du Québec (registreentreprises.req.gouv.qc.ca) : recherche par NEQ s'il est donné, sinon par nom. Dans la fiche, regarde « Administrateurs » puis « Actionnaires ». Prends le président, sinon le premier administrateur. Si un captcha apparaît, demande-moi de le faire puis continue.
+2. Sinon, le site web de l'entreprise (pages « À propos », « Notre équipe », « Contact »).
+3. Sinon, une recherche Google : "nom de l'entreprise" ville propriétaire OR président.
+Ne devine jamais un nom. Ne crée aucun compte et ne paie rien.
+
+Entreprises (ID | Entreprise | NEQ | Ville | Site) :
+${rows}
+
+RÉPONSE : uniquement un bloc de texte, une ligne par entreprise, dans cet ordre, exactement à ce format :
+ID | Prénom Nom | Fonction | Source
+Exemple : ${batch[0].id} | Marc Gagnon | Président | REQ
+Si introuvable : ID | INTROUVABLE | | `;
+}
+let gerBatch=[];
+function openGerants(){
+  const todo=sansGerant();if(!todo.length){toast("Tous tes leads ont déjà un gérant ou ont déjà été cherchés.");return}
+  gerBatch=todo.slice(0,GER_LOT);
+  modal(`<div class="modal-h">Trouver les gérants</div><div class="modal-b">
+    <p style="margin:0;line-height:1.5"><b>${todo.length}</b> lead${todo.length>1?"s":""} sans gérant. Lot de <b>${gerBatch.length}</b> :</p>
+    <div class="box" style="margin:0"><span class="lbl">1. Copie la demande</span>Colle-la dans Claude dans Chrome. Il cherche au Registre des entreprises, sur les sites web et sur Google.<div style="margin-top:8px"><button class="btn primary" id="gerCopy">Copier la demande</button></div></div>
+    <div class="box" style="margin:0"><span class="lbl">2. Colle sa réponse ici</span><textarea id="gerRep" class="paste" style="min-height:120px;margin-top:6px" placeholder="${esc(gerBatch[0].id)} | Marc Gagnon | Président | REQ"></textarea></div>
+    <textarea id="gerPrompt" hidden>${esc(gerantPrompt(gerBatch))}</textarea>
+  </div><div class="modal-f"><button class="btn" id="mX">Fermer</button><button class="btn primary" id="gerOk">Remplir les fiches</button></div>`);
+}
+function applyGerants(txt){
+  let ok=0,ko=0;const now=new Date().toISOString();
+  txt.split(/\r?\n/).forEach(line=>{const p=line.replace(/^[\s>*-]+/,"").split("|").map(x=>x.trim());if(p.length<2)return;
+    const l=leads.get(p[0]);if(!l)return;
+    if(!p[1]||/introuvable|non trouv|inconnu/i.test(p[1])){l.gerantCherche=now;ko++;save(l.id);return}
+    const nom=p[1].replace(/[*_`]/g,"").trim();if(nom.length<3||nom.length>60)return;
+    l.contact=nom;l.fonction=p[2]||"";l.gerantCherche=now;
+    l.commentaire=(l.commentaire?l.commentaire+"\n":"")+"Gérant trouvé"+(p[3]?" ("+p[3]+")":"")+" : "+nom+(p[2]?", "+p[2]:"");
+    save(l.id);ok++});
+  return{ok,ko};
+}
+
 /* sauvegarde (appli installée) */
 function backupAge(){const d=ls("lk-backup");return d?Math.floor((Date.now()-new Date(d).getTime())/864e5):null}
 function backupHTML(){
@@ -701,6 +746,10 @@ document.addEventListener("click",e=>{
     case"alCall":{const l=leads.get(t.dataset.id);$("#alarmRoot").innerHTML="";if(l){state.cSecteur=state.cVille=state.cSource="";skipped.clear();state.view="appeler";render()}break}
     case"alSnooze":{const l=leads.get(t.dataset.id);$("#alarmRoot").innerHTML="";if(l&&l.statut==="rappel"&&canWrite){l.rappel=new Date(Date.now()+15*6e4).toISOString();save(l.id);render();toast("Rappel repoussé de 15 min")}break}
     case"bkSave":backupSave();break;
+    case"bGer":openGerants();break;
+    case"gerCopy":copy($("#gerPrompt").value,"Demande copiée : colle-la dans Claude dans Chrome");break;
+    case"gerOk":{const r=applyGerants($("#gerRep").value||"");if(!r.ok&&!r.ko){toast("Je ne reconnais pas la réponse. Colle les lignes « ID | Prénom Nom | Fonction | Source ».");break}
+      closeModal();toast(r.ok+" gérant"+(r.ok>1?"s":"")+" ajouté"+(r.ok>1?"s":"")+(r.ko?", "+r.ko+" introuvable"+(r.ko>1?"s":""):"")+(sansGerant().length?". Lot suivant disponible.":""));break}
     case"bNotif":try{Notification.requestPermission().then(r=>{toast(r==="granted"?"Notifications activées":"Notifications refusées : active-les dans les réglages du téléphone");render()})}catch(e){toast("Ton téléphone ne permet pas les notifications ici.")}break;
     case"bOut":window.CRMAuth&&CRMAuth.signOut();break;
     case"bSon":ls("lk-son",ls("lk-son")==="off"?"on":"off");render();break;

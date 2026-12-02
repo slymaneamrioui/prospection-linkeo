@@ -108,7 +108,7 @@ function accroche(l){
 }
 
 /* ---------- état ---------- */
-const state={view:"accueil",recId:null,filter:"tous",fSecteur:"",fVille:"",fSource:"",q:"",sort:"recent",shown:200,sel:new Set(),cRegion:"",fRegion:"",cSecteur:"",cVille:"",cSource:"",fFour:"",cFour:"",cFin:"",cStat:"",cSite:"",fin:"2-4",finFour:""};
+const state={view:"accueil",recId:null,filter:"tous",fSecteur:"",fVille:"",fSource:"",q:"",sort:"recent",shown:200,sel:new Set(),cRegion:"",fRegion:"",cSecteur:"",cVille:"",cSource:"",fFour:"",cFour:"",cFin:"",cStat:"",cSite:"",fin:"3-5",finFour:""};
 let leads=new Map(),db=null,col=null,loaded=false,canWrite=true,undo=[],skipped=new Set();
 const pending={},busy={};
 const list=()=>[...leads.values()];
@@ -151,8 +151,8 @@ function addMonthsD(d,n){const r=new Date(d.getFullYear(),d.getMonth()+n,1);cons
 function anniv(l){const m=/^(\d{4})-(\d{2})-(\d{2})/.exec(l.domaine||"");if(!m)return null;const t=new Date();t.setHours(0,0,0,0);
   let a=new Date(t.getFullYear(),+m[2]-1,+m[3]);if(a<t)a=new Date(t.getFullYear()+1,+m[2]-1,+m[3]);
   const days=Math.round((a-t)/864e5);return{date:a,days,mois:Math.round(days/30.4*10)/10,ans:a.getFullYear()-(+m[1])}}
-const FENETRES={"0-2":[0,2,"Moins de 2 mois"],"2-4":[2,4,"Entre 2 et 4 mois"],"4-12":[4,12,"Entre 4 et 12 mois"],"tous":[0,12,"Toute l'année"]};
-function inFin(l,w){const a=anniv(l);if(!a)return false;const [lo,hi]=FENETRES[w||"2-4"],t=new Date();t.setHours(0,0,0,0);return a.date>=addMonthsD(t,lo)&&a.date<addMonthsD(t,hi)}
+const FENETRES={"0-3":[0,3,"Moins de 3 mois"],"3-5":[3,5,"Entre 3 et 5 mois"],"5-12":[5,12,"Entre 5 et 12 mois"],"tous":[0,12,"Toute l'année"]};
+function inFin(l,w){const a=anniv(l);if(!a)return false;const [lo,hi]=FENETRES[w||"3-5"],t=new Date();t.setHours(0,0,0,0);return a.date>=addMonthsD(t,lo)&&a.date<addMonthsD(t,hi)}
 const fmtA=d=>d.toLocaleDateString("fr-CA",{day:"numeric",month:"long",year:"numeric"});
 function queue(){
   const now=Date.now(),L=list().filter(l=>inFilters(l,"c"));
@@ -281,7 +281,7 @@ function softRender(){const a=document.activeElement;if($(".scrim"))return rende
 function renderChrome(){
   document.querySelectorAll("#nav button[data-v],#tabbar button[data-v]").forEach(b=>b.classList.toggle("on",b.dataset.v===state.view||(state.view==="fiche"&&b.dataset.v==="leads")));
   const n=list().filter(l=>(l.statut==="rappel"&&l.rappel&&daysFrom(l.rappel)<=0)||(l.statut==="rdv"&&l.rdv&&daysFrom(l.rdv)===0)).length;
-  const nf=list().filter(l=>inFin(l,"2-4")&&["nouveau","pas_repondu","rappel"].includes(l.statut||"nouveau")).length;
+  const nf=list().filter(l=>inFin(l,"3-5")&&["nouveau","pas_repondu","rappel"].includes(l.statut||"nouveau")).length;
   [["#navCount",n],["#tabCount",n],["#finCount",nf]].forEach(([s,v])=>{const e=$(s);e.hidden=!v;e.textContent=v});
   const st=stats();$("#ptsBtn").innerHTML=`<span class="coin">★</span>${st.solde}<small>pts${st.streak?" · série "+st.streak+" j":""}</small>`;
   $("#ptsBtn").classList.toggle("on",state.view==="cadeaux");
@@ -334,7 +334,7 @@ function homeHTML(){
         <div class="legend">${counts.map(s=>`<span><span class="pill" style="padding:0;color:${s.c}"><span class="dot"></span></span> ${esc(s.l)} <b>${s.n}</b></span>`).join("")}</div></div></div>
     </div>
     <div style="display:flex;flex-direction:column;gap:16px;min-width:0">
-    ${(()=>{const F=L.filter(l=>inFin(l,"2-4")&&["nouveau","pas_repondu","rappel"].includes(l.statut||"nouveau")).sort((a,b)=>anniv(a).days-anniv(b).days);return F.length?`<div class="card"><div class="card-h">Fins de contrat dans 2 à 4 mois<span class="muted small">${F.length}</span><button class="btn ghost sm ml-auto" data-go="contrats">Tout voir</button></div>${F.slice(0,5).map(l=>rowLead(l,`<span class="small">${esc(l.fournisseur||"")}</span><span class="tag today">${esc(fmtA(anniv(l).date))}</span>`)).join("")}</div>`:""})()}
+    ${(()=>{const F=L.filter(l=>inFin(l,"3-5")&&["nouveau","pas_repondu","rappel"].includes(l.statut||"nouveau")).sort((a,b)=>anniv(a).days-anniv(b).days);return F.length?`<div class="card"><div class="card-h">Fins de contrat dans 3 à 5 mois<span class="muted small">${F.length}</span><button class="btn ghost sm ml-auto" data-go="contrats">Tout voir</button></div>${F.slice(0,5).map(l=>rowLead(l,`<span class="small">${esc(l.fournisseur||"")}</span><span class="tag today">${esc(fmtA(anniv(l).date))}</span>`)).join("")}</div>`:""})()}
     <div class="card"><div class="card-h">Prochains rendez-vous</div>
       ${nextRdv.length?nextRdv.map(l=>rowLead(l,`<span class="small"><b>${esc(fmtDT(l.rdv))}</b></span>`)).join(""):`<div class="empty">Pas encore de RDV à venir.</div>`}</div></div>
   </div>`:emptyLeads()}`;
@@ -435,7 +435,7 @@ function contratsHTML(){
     <label for="finRegion">Région</label><select class="sel" id="finRegion">${options(regionsUsed(),state.finRegion||"","Toutes les régions")}</select>
     <span class="small muted">${sansDate?sansDate+" lead"+(sansDate>1?"s":"")+" sans date de création du domaine ne figure"+(sansDate>1?"nt":"")+" pas ici.":""}</span></div>
   <div class="card tbl-wrap"><table class="t"><thead><tr><th>Entreprise</th><th>Fournisseur</th><th class="hide-m">Ville</th><th class="hide-m">Région</th><th class="hide-m">Secteur</th><th class="hide-m">Création du domaine</th><th>Renouvellement</th><th>Dans</th><th>Statut</th></tr></thead><tbody>
-  ${L.map(l=>{const a=anniv(l);return`<tr class="r" data-open="${esc(l.id)}"><td><b>${esc(l.entreprise)}</b><div class="small muted">${esc(phoneFmt(l.tel))}</div></td><td>${esc(l.fournisseur||"—")}</td><td class="hide-m">${esc(l.ville||"")}</td><td class="hide-m">${esc(regionOf(l))}</td><td class="hide-m">${esc(l.secteur||"")}</td><td class="hide-m">${esc(l.domaine)}</td><td style="white-space:nowrap"><b>${esc(fmtA(a.date))}</b><div class="small muted">${a.ans} an${a.ans>1?"s":""}</div></td><td><span class="tag ${a.mois<2?"late":a.mois<=4?"today":"soon"}">${a.days} j</span></td><td>${pill(l.statut)}</td></tr>`}).join("")||`<tr><td colspan="9"><div class="empty">Aucun lead dans cette période.${withDom.length?"":"<br>Importe des leads avec la colonne « Création du domaine » pour les voir ici."}</div></td></tr>`}
+  ${L.map(l=>{const a=anniv(l);return`<tr class="r" data-open="${esc(l.id)}"><td><b>${esc(l.entreprise)}</b><div class="small muted">${esc(phoneFmt(l.tel))}</div></td><td>${esc(l.fournisseur||"—")}</td><td class="hide-m">${esc(l.ville||"")}</td><td class="hide-m">${esc(regionOf(l))}</td><td class="hide-m">${esc(l.secteur||"")}</td><td class="hide-m">${esc(l.domaine)}</td><td style="white-space:nowrap"><b>${esc(fmtA(a.date))}</b><div class="small muted">${a.ans} an${a.ans>1?"s":""}</div></td><td><span class="tag ${a.mois<3?"late":a.mois<=5?"today":"soon"}">${a.days} j</span></td><td>${pill(l.statut)}</td></tr>`}).join("")||`<tr><td colspan="9"><div class="empty">Aucun lead dans cette période.${withDom.length?"":"<br>Importe des leads avec la colonne « Création du domaine » pour les voir ici."}</div></td></tr>`}
   </tbody></table></div>`;
 }
 

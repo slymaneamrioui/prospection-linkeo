@@ -625,6 +625,7 @@ function importHTML(){
 
 /* recherche des gérants (via Claude dans Chrome) */
 const GER_LOT=25;
+function gerLot(){try{const n=parseInt(localStorage.getItem("gerLot"),10);return n>0?n:GER_LOT}catch(e){return GER_LOT}}
 function neqOf(l){if(l.neq)return l.neq;const m=/\((\d{10})\)/.exec((l.commentaire||"")+" "+(l.google||""));return m?m[1]:""}
 function sansGerant(){return list().filter(l=>!l.contact&&!l.gerantCherche&&!["refus","hors_cible","mauvais_num"].includes(l.statut))}
 function gerantPrompt(batch){
@@ -648,12 +649,12 @@ Si introuvable : ID | INTROUVABLE | | `;
 let gerBatch=[];
 function openGerants(){
   const todo=sansGerant();if(!todo.length){toast("Tous tes leads ont déjà un gérant ou ont déjà été cherchés.");return}
-  gerBatch=todo.slice(0,GER_LOT);
+  const n=Math.min(gerLot(),todo.length);gerBatch=todo.slice(0,n);
   modal(`<div class="modal-h">Trouver les gérants</div><div class="modal-b">
-    <p style="margin:0;line-height:1.5"><b>${todo.length}</b> lead${todo.length>1?"s":""} sans gérant. Lot de <b>${gerBatch.length}</b> :</p>
+    <p style="margin:0;line-height:1.5"><b>${todo.length}</b> lead${todo.length>1?"s":""} sans gérant. Combien dans ce lot ?</p>
+    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><input type="number" id="gerN" min="1" max="${todo.length}" value="${n}" inputmode="numeric" style="width:90px"><button class="btn" id="gerAll">Tous (${todo.length})</button></div>
     <div class="box" style="margin:0"><span class="lbl">1. Copie la demande</span>Colle-la dans Claude dans Chrome. Il cherche au Registre des entreprises, sur les sites web et sur Google.<div style="margin-top:8px"><button class="btn primary" id="gerCopy">Copier la demande</button></div></div>
     <div class="box" style="margin:0"><span class="lbl">2. Colle sa réponse ici</span><textarea id="gerRep" class="paste" style="min-height:120px;margin-top:6px" placeholder="${esc(gerBatch[0].id)} | Marc Gagnon | Président | REQ"></textarea></div>
-    <textarea id="gerPrompt" hidden>${esc(gerantPrompt(gerBatch))}</textarea>
   </div><div class="modal-f"><button class="btn" id="mX">Fermer</button><button class="btn primary" id="gerOk">Remplir les fiches</button></div>`);
 }
 function applyGerants(txt){
@@ -747,7 +748,10 @@ document.addEventListener("click",e=>{
     case"alSnooze":{const l=leads.get(t.dataset.id);$("#alarmRoot").innerHTML="";if(l&&l.statut==="rappel"&&canWrite){l.rappel=new Date(Date.now()+15*6e4).toISOString();save(l.id);render();toast("Rappel repoussé de 15 min")}break}
     case"bkSave":backupSave();break;
     case"bGer":openGerants();break;
-    case"gerCopy":copy($("#gerPrompt").value,"Demande copiée : colle-la dans Claude dans Chrome");break;
+    case"gerAll":{const i=$("#gerN");if(i)i.value=sansGerant().length;break}
+    case"gerCopy":{const todo=sansGerant();let k=parseInt(($("#gerN")||{}).value,10);if(!(k>0))k=GER_LOT;k=Math.min(k,todo.length);
+      try{localStorage.setItem("gerLot",String(k))}catch(e){}
+      gerBatch=todo.slice(0,k);copy(gerantPrompt(gerBatch),"Demande copiée ("+k+" lead"+(k>1?"s":"")+") : colle-la dans Claude dans Chrome");break}
     case"gerOk":{const r=applyGerants($("#gerRep").value||"");if(!r.ok&&!r.ko){toast("Je ne reconnais pas la réponse. Colle les lignes « ID | Prénom Nom | Fonction | Source ».");break}
       closeModal();toast(r.ok+" gérant"+(r.ok>1?"s":"")+" ajouté"+(r.ok>1?"s":"")+(r.ko?", "+r.ko+" introuvable"+(r.ko>1?"s":""):"")+(sansGerant().length?". Lot suivant disponible.":""));break}
     case"bNotif":try{Notification.requestPermission().then(r=>{toast(r==="granted"?"Notifications activées":"Notifications refusées : active-les dans les réglages du téléphone");render()})}catch(e){toast("Ton téléphone ne permet pas les notifications ici.")}break;
